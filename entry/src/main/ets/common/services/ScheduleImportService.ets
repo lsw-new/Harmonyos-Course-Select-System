@@ -278,9 +278,9 @@ export class ScheduleImportService {
     if (!uri.toLowerCase().endsWith(ALLOWED_EXT)) {
       throw new Error('仅支持学校官方课表模板（.xlsx 文件）');
     }
-    const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+    const file: fs.File = await fs.open(uri, fs.OpenMode.READ_ONLY);
     try {
-      const stat = fs.statSync(file.fd);
+      const stat: fs.Stat = await fs.stat(file.fd);
       if (stat.size <= 0) {
         throw new Error('课表文件为空');
       }
@@ -288,10 +288,10 @@ export class ScheduleImportService {
         throw new Error('课表文件过大（上限 5 MB），请确认是否为官方课表模板');
       }
       const buf: ArrayBuffer = new ArrayBuffer(stat.size);
-      fs.readSync(file.fd, buf);
+      await fs.read(file.fd, buf);
       return await ScheduleImportService.importFromBuffer(context, buf, term);
     } finally {
-      fs.closeSync(file);
+      await fs.close(file);
     }
   }
 
@@ -302,27 +302,30 @@ export class ScheduleImportService {
     const zipPath: string = `${workDir}/source.zip`;
     const outDir: string = `${workDir}/out`;
 
-    fs.mkdirSync(workDir);
+    await fs.mkdir(workDir);
     try {
-      fs.mkdirSync(outDir);
+      await fs.mkdir(outDir);
 
       // 写入临时 zip
-      const zf = fs.openSync(zipPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      const zf: fs.File = await fs.open(zipPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       try {
-        fs.writeSync(zf.fd, buffer);
+        await fs.write(zf.fd, buffer);
       } finally {
-        fs.closeSync(zf);
+        await fs.close(zf);
       }
 
       await zlib.decompressFile(zipPath, outDir);
 
       const ssPath: string = outDir + '/xl/sharedStrings.xml';
       const sheetPath: string = outDir + '/xl/worksheets/sheet1.xml';
-      if (!fs.accessSync(ssPath) || !fs.accessSync(sheetPath)) {
+      try {
+        await fs.stat(ssPath);
+        await fs.stat(sheetPath);
+      } catch (e) {
         throw new Error('课表文件格式不正确（缺少工作表数据）');
       }
-      const ss: string = fs.readTextSync(ssPath);
-      const sheet: string = fs.readTextSync(sheetPath);
+      const ss: string = await fs.readText(ssPath);
+      const sheet: string = await fs.readText(sheetPath);
       const items: ScheduleItem[] = ScheduleImportService.parseSchedule(ss, sheet, term);
       if (items.length === 0) {
         throw new Error('未从该课表中解析到任何课程');
@@ -331,7 +334,7 @@ export class ScheduleImportService {
     } finally {
       // 无论成功失败都清理临时目录（含 zip 与解压产物）
       try {
-        fs.rmdirSync(workDir);
+        await fs.rmdir(workDir);
       } catch (e) {
         // 目录已不存在则忽略
       }

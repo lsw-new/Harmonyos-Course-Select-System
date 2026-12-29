@@ -66,7 +66,7 @@ export class FileService {
     if (uri.length === 0) {
       throw new Error('未选择图片');
     }
-    const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+    const file: fs.File = await fs.open(uri, fs.OpenMode.READ_ONLY);
     let source: image.ImageSource | undefined = undefined;
     let pixelMap: image.PixelMap | undefined = undefined;
     let packer: image.ImagePacker | undefined = undefined;
@@ -86,7 +86,7 @@ export class FileService {
       const packOpts: image.PackingOption = { format: 'image/jpeg', quality: 80 };
       const buffer = await packer.packing(pixelMap, packOpts);
       const helper = new util.Base64Helper();
-      const encoded = helper.encodeToStringSync(new Uint8Array(buffer));
+      const encoded: string = await helper.encodeToString(new Uint8Array(buffer));
       return `data:image/jpeg;base64,${encoded}`;
     } finally {
       if (packer) {
@@ -98,7 +98,7 @@ export class FileService {
       if (source) {
         source.release();
       }
-      fs.closeSync(file);
+      await fs.close(file);
     }
   }
 
