@@ -1,6 +1,7 @@
 // 审批中心 · Approbations
 import { ElysiaTheme } from '../common/Theme';
 import { TopBar, Pill, PrimaryButton, GhostButton } from '../common/Components';
+import { ArrayDataSource } from '../common/widgets/DataSource';
 import { AdminTabBar } from '../common/widgets/TabBars';
 import { AppIcon } from '../common/widgets/AppIcon';
 import { AdminRepository } from '../repositories/AdminRepository';
@@ -16,7 +17,8 @@ import { BreakpointManager } from '../common/widgets/Breakpoint';
 @Component
 struct AdminApprovalsPage {
   @State loading: boolean = true;
-  @State approvals: ApprovalItem[] = [];
+  @State approvalCount: number = 0;
+  private approvalsDs: ArrayDataSource<ApprovalItem> = new ArrayDataSource<ApprovalItem>();
   @State activeStatus: string = '全部';
   @State activeId: string = '';
   @State detail: ApprovalDetail | null = null;
@@ -41,7 +43,8 @@ struct AdminApprovalsPage {
     AppRoute.showLoading();
     const s = this.activeStatus === '全部' ? '全部' : this.activeStatus;
     AdminRepository.get().getApprovals(s as 'pending' | 'approved' | 'rejected' | 'withdrawn' | '全部').then((list: ApprovalItem[]) => {
-      this.approvals = list;
+      this.approvalsDs.setData(list);
+      this.approvalCount = list.length;
       this.loading = false;
       // Deep-link: open detail if an id param was passed
       const id: string = AppRoute.getParam<string>('id', '');
@@ -133,11 +136,11 @@ struct AdminApprovalsPage {
           if (this.loading) {
             // 状态视图撑满内容区：避免加载期间底部 TabBar 上浮、布局跳动
             Column() { LoadingState({}) }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
-          } else if (this.approvals.length === 0) {
+          } else if (this.approvalCount === 0) {
             Column() { EmptyState({ title: $r('app.string.adminapprovals_empty') }) }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
           } else {
             List() {
-              ForEach(this.approvals, (a: ApprovalItem) => {
+              LazyForEach(this.approvalsDs, (a: ApprovalItem) => {
                 ListItem() {
                   Row() {
                     Column() {
